@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> The Alphas Chat</title>
+    <style>
+        /* --- GENERAL SETUP --- */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            background-color: #e5ddd5; /* WhatsApp-ish background color */
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- LOGIN SCREEN --- */
+        #login-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        
+        #login-box {
+            background: white;
+            padding: 2.5rem;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            text-align: center;
+            width: 90%;
+            max-width: 350px;
+        }
+
+        #login-box h2 { margin-top: 0; color: #333; }
+        
+        #username-input {
+            width: 100%;
+            padding: 12px;
+            margin: 15px 0;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-size: 16px;
+            transition: 0.3s;
+        }
+        #username-input:focus { border-color: #764ba2; outline: none; }
+
+        #join-btn {
+            width: 100%;
+            padding: 12px;
+            background: #764ba2;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        #join-btn:hover { background: #5b3a7d; }
+
+        /* --- CHAT SCREEN --- */
+        #chat-screen {
+            display: none; /* Hidden until login */
+            flex-direction: column;
+            height: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+            width: 100%;
+            background: #fff;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+
+        #header {
+            background: #eee;
+            padding: 15px;
+            text-align: center;
+            font-weight: bold;
+            color: #555;
+            border-bottom: 1px solid #ddd;
+        }
+
+        /* Message List Area */
+        #messages {
+            list-style-type: none;
+            margin: 0;
+            padding: 20px;
+            flex-grow: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Message Bubbles */
+        .message-item {
+            max-width: 70%;
+            padding: 10px 15px;
+            border-radius: 20px;
+            font-size: 15px;
+            line-height: 1.4;
+            position: relative;
+            word-wrap: break-word;
+        }
+
+        /* STYLE: MESSAGES FROM OTHERS */
+        .message-other {
+            align-self: flex-start;
+            background-color: #f1f0f0;
+            color: #333;
+            border-bottom-left-radius: 5px;
+        }
+
+        /* STYLE: MY MESSAGES */
+        .message-own {
+            align-self: flex-end;
+            background-color: #007bff; /* iMessage Blue */
+            color: white;
+            border-bottom-right-radius: 5px;
+        }
+
+        .user-label {
+            display: block;
+            font-size: 0.75rem;
+            margin-bottom: 4px;
+            font-weight: bold;
+            opacity: 0.7;
+        }
+
+        /* System Messages (Joined/Left) */
+        .system-msg {
+            align-self: center;
+            background: rgba(0,0,0,0.1);
+            padding: 5px 15px;
+            border-radius: 50px;
+            font-size: 0.8rem;
+            color: #666;
+        }
+
+        /* Input Area */
+        #form {
+            background: #f9f9f9;
+            padding: 15px;
+            display: flex;
+            border-top: 1px solid #ddd;
+        }
+        
+        #input {
+            border: 1px solid #ddd;
+            padding: 12px 20px;
+            flex-grow: 1;
+            border-radius: 30px;
+            font-size: 16px;
+        }
+        #input:focus { outline: none; border-color: #007bff; }
+
+        #send-btn {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 0 20px;
+            margin-left: 10px;
+            border-radius: 50%;
+            width: 45px;
+            height: 45px;
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #send-btn:hover { background: #0056b3; }
+
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <div id="login-box">
+            <h2>👋 Welcome</h2>
+            <p style="color:#666; margin-bottom: 20px;">Enter your name to join the chat</p>
+            <input id="username-input" placeholder="Your Name (e.g. Alice)" autocomplete="off" />
+            <button id="join-btn">Start Chatting</button>
+        </div>
+    </div>
+
+    <div id="chat-screen">
+        <div id="header">Unknown Room</div>
+        <ul id="messages"></ul>
+        <form id="form" action="">
+            <input id="input" autocomplete="off" placeholder="Type a message..." />
+            <button id="send-btn">➤</button>
+        </form>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      var socket = io();
+      
+      // Variables to store our state
+      let myUsername = ""; 
+
+      // Elements
+      const loginScreen = document.getElementById('login-screen');
+      const chatScreen = document.getElementById('chat-screen');
+      const usernameInput = document.getElementById('username-input');
+      const joinBtn = document.getElementById('join-btn');
+      const header = document.getElementById('header');
+      const form = document.getElementById('form');
+      const input = document.getElementById('input');
+      const messages = document.getElementById('messages');
+
+      // JOIN LOGIC
+      joinBtn.addEventListener('click', () => {
+          const name = usernameInput.value.trim();
+          if(name) {
+              myUsername = name; // Remember my own name!
+              socket.emit('join', name);
+              
+              loginScreen.style.display = 'none';
+              chatScreen.style.display = 'flex';
+              header.textContent = `Logged in as: ${name}`;
+          }
+      });
+
+      // SEND MESSAGE
+      form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        if (input.value) {
+          socket.emit('chat message', input.value);
+          input.value = '';
+        }
+      });
+
+      // RECEIVE MESSAGE
+      socket.on('chat message', function(data) {
+        var item = document.createElement('li');
+        
+        // Check if it is a System message (Joined/Left)
+        if (data.user === 'System') {
+            item.classList.add('system-msg');
+            item.textContent = data.text;
+        } 
+        else {
+            item.classList.add('message-item');
+            
+            // LOGIC: Is this message from ME or OTHERS?
+            if (data.user === myUsername) {
+                item.classList.add('message-own');
+                // Only show text for me (no name needed)
+                item.textContent = data.text; 
+            } else {
+                item.classList.add('message-other');
+                // Show name + text for others
+                item.innerHTML = `<span class="user-label">${data.user}</span> ${data.text}`;
+            }
+        }
+        
+        messages.appendChild(item);
+        window.scrollTo(0, document.body.scrollHeight);
+      });
+    </script>
+</body>
+</html>
